@@ -66,7 +66,7 @@ export default function App() {
             <div className="sp" />
             <div className="asof">
               As on <b>{fmtD(TODAY)}</b><br />
-              Sample data · {base.length} owners
+              {base.length} owners
             </div>
           </div>
         </div>

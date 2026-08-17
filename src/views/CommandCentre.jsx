@@ -38,7 +38,7 @@ export default function CommandCentre() {
   const inv = live.reduce((s, c) => s + c._consid, 0);
   const val = live.reduce((s, c) => s + c._value, 0);
   const gain = val - inv;
-  const gainPct = (gain / inv) * 100;
+  const gainPct = inv ? (gain / inv) * 100 : 0;
 
   const segGain = (k) => base.filter((c) => c._seg === k).reduce((s, c) => s + c._gain, 0);
   const cnt = (k) => base.filter((c) => c._seg === k).length;
@@ -78,7 +78,7 @@ export default function CommandCentre() {
         <Kpi label="Unrealised gain" value={`₹${cr(gain).toFixed(1)} Cr`} tone="g"
              sub={`${gainPct.toFixed(0)}% — and most of them have not been told`} />
         <Kpi label="Contact-blocked" value={blk.length} tone="r"
-             sub={`${((blk.length / tot) * 100).toFixed(0)}% of the base · ₹${cr(blockedGain).toFixed(1)} Cr of gain locked`} />
+             sub={`${(tot ? (blk.length / tot) * 100 : 0).toFixed(0)}% of the base · ₹${cr(blockedGain).toFixed(1)} Cr of gain locked`} />
       </Kpis>
 
       <div className="segs mb14">
@@ -203,7 +203,7 @@ export default function CommandCentre() {
         <Card title="Data health" hint="the real constraint">
           {HEALTH_FIELDS.map(([l, f]) => {
             const n = base.filter((c) => c.captured[f]).length;
-            const p = Math.round((n / tot) * 100);
+            const p = tot ? Math.round((n / tot) * 100) : 0;
             return (
               <Meter key={f} label={l} value={`${p}%`} sub={`${n} of ${tot}`}
                      cls={healthMeterCls(p)} width={p} />

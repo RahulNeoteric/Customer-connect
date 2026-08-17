@@ -36,7 +36,7 @@ export default function ReferralTree() {
   return (
     <>
       <Kpis>
-        <Kpi label="Came via another owner" value={tot} sub={`${((tot / base.length) * 100).toFixed(0)}% of the base`} />
+        <Kpi label="Came via another owner" value={tot} sub={`${(base.length ? (tot / base.length) * 100 : 0).toFixed(0)}% of the base`} />
         <Kpi label="Value written through referral" value={`₹${cr(val).toFixed(1)} Cr`} tone="o" sub="no marketing cost attached" />
         <Kpi label="Active referrers" value={roots.length} sub="the people carrying your pipeline" />
         <Kpi label="Referrals sitting unworked" value={open} tone="r" sub="handed to you and dropped" />

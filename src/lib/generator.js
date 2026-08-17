@@ -180,6 +180,8 @@ export function generateBase(n) {
   return out;
 }
 
-/* Generated once at module load so the seeded sequence is stable even
-   under React StrictMode's double-invoked state initialisers. */
-export const RAW_BASE = generateBase(240);
+/* Start blank — no synthetic owners in the base. The app opens on an
+   empty slate; add owners through Intake, or swap in generateBase(240)
+   (or your own API data) to populate it. generateBase is kept intact so
+   sample data can be regenerated at any time. */
+export const RAW_BASE = [];

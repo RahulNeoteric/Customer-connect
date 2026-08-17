@@ -58,7 +58,7 @@ export default function Sidebar() {
         })}
       </nav>
       <div className="rfoot">
-        v1.0 prototype · sample data<br />
+        v1.0 prototype<br />
         Neoteric Properties · Navayan Realty · Heaven Heights
       </div>
     </aside>
