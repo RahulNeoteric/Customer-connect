@@ -1,4 +1,5 @@
-import { Card, Chip, Banner, Row, KV, Timeline } from '../../components/Ui.jsx';
+import { Network, HeartHandshake, AlertTriangle } from 'lucide-react';
+import { Card, Badge, Banner, Row, KV, Timeline, Micro } from '../../components/Ui.jsx';
 import { fmtD } from '../../lib/core.js';
 
 export default function MRelationship({ c }) {
@@ -8,47 +9,50 @@ export default function MRelationship({ c }) {
     : '—';
 
   return (
-    <div className="grid g2">
-      <Card title="Referrals given" hint={c.referrals.length}>
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+      <Card title="Referrals given" icon={Network} hint={c.referrals.length}>
         {c.referrals.length ? (
           <>
-            <table>
-              <tbody>
-                {c.referrals.map((x, i) => (
-                  <tr key={i}>
-                    <td><b>{x.n}</b><div className="sub2">{fmtD(x.date)}</div></td>
-                    <td className="r">
-                      {x.status.startsWith('Booked') ? <Chip cls="g">booked</Chip>
-                        : x.status.startsWith('Open') ? <Chip cls="w">open</Chip>
-                        : <Chip cls="m">lost</Chip>}
-                      <div className="sub2">{x.status}</div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="divide-y divide-gray-100 dark:divide-gray-700/60">
+              {c.referrals.map((x, i) => (
+                <div key={i} className="flex items-start justify-between gap-3 py-2.5">
+                  <div className="min-w-0">
+                    <b className="text-gray-900 dark:text-white text-[13px]">{x.n}</b>
+                    <div className="text-[11px] text-gray-400 dark:text-gray-500">{fmtD(x.date)}</div>
+                  </div>
+                  <div className="text-right flex-shrink-0">
+                    {x.status.startsWith('Booked') ? <Badge tone="success">booked</Badge>
+                      : x.status.startsWith('Open') ? <Badge tone="pending">open</Badge>
+                      : <Badge tone="neutral">lost</Badge>}
+                    <div className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">{x.status}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
             {hasOpenRef && (
-              <Banner kind="warn" style={{ margin: '12px 0 0' }}>
-                <b>A referral is sitting unworked</b>, and nobody has gone back to the referrer either.
-                That silence is what stops the next referral — close the loop even when the answer is no.
+              <Banner kind="warn" icon={AlertTriangle} className="mt-4">
+                <b>A referral is sitting unworked</b>, and nobody has gone back to the referrer either. That
+                silence is what stops the next referral — close the loop even when the answer is no.
               </Banner>
             )}
           </>
-        ) : <div className="note">No referrals given.</div>}
+        ) : (
+          <p className="text-[13px] text-gray-500 dark:text-gray-400">No referrals given.</p>
+        )}
 
         {c.referredBy && (
-          <div className="note" style={{ marginTop: 11 }}>
-            This owner was introduced by <b>{c.referredBy.n}</b>.
-          </div>
+          <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-3">
+            This owner was introduced by <b className="text-gray-700 dark:text-gray-200">{c.referredBy.n}</b>.
+          </p>
         )}
       </Card>
 
-      <Card title="Service history">
+      <Card title="Service history" icon={HeartHandshake}>
         <KV>
           <Row k="NPS" miss={!c.nps}
-               v={c.nps ? <>{c.nps}/10 <span className="sub2">({fmtD(c.npsDate)})</span></> : null} />
+            v={c.nps ? <>{c.nps}/10 <span className="text-[10px] font-normal text-gray-400 dark:text-gray-500">({fmtD(c.npsDate)})</span></> : null} />
           <Row k="Open complaints" v={c.openComplaints.length
-            ? <span style={{ color: 'var(--block)' }}>{c.openComplaints.length}</span>
+            ? <span className="text-red-600 dark:text-red-400">{c.openComplaints.length}</span>
             : '0'} />
           <Row k="Closed complaints" v={c.complaints.length} />
           <Row k="Average closure time" v={avgClose} />
@@ -58,20 +62,23 @@ export default function MRelationship({ c }) {
         </KV>
 
         {c.openComplaints.map((o) => (
-          <Banner key={o.ncr} kind="block" style={{ margin: '12px 0 0' }}>
+          <Banner key={o.ncr} kind="block" icon={AlertTriangle} className="mt-4">
             <b>{o.t}</b><br />
             Raised {fmtD(o.raised)} · ageing <b>{o.days} days</b> · {o.ncr} · owner {o.owner}
           </Banner>
         ))}
 
         {!!c.complaints.length && (
-          <div style={{ marginTop: 12 }}>
-            <div className="eyebrow" style={{ marginBottom: 6 }}>Closed</div>
+          <div className="mt-4">
+            <Micro className="mb-1.5">Closed</Micro>
             <Timeline>
               {c.complaints.map((x, i) => (
-                <li key={i}>
-                  <span className="d num">{fmtD(x.raised)}</span>
-                  <span className="t">{x.t}<div className="sub2">closed in {x.days} days</div></span>
+                <li key={i} className="flex gap-3 py-2">
+                  <span className="w-20 flex-shrink-0 text-[11px] tabular text-gray-400 dark:text-gray-500">{fmtD(x.raised)}</span>
+                  <span className="flex-1 min-w-0 text-xs text-gray-700 dark:text-gray-200">
+                    {x.t}
+                    <span className="block text-[11px] text-gray-400 dark:text-gray-500">closed in {x.days} days</span>
+                  </span>
                 </li>
               ))}
             </Timeline>

@@ -3,14 +3,17 @@
    propensity score and the segment. Every function here is pure: the
    weights are passed in, never read off a global.
    ===================================================================== */
-import { D, TODAY, addD, yrs, daysTo, annivIn, nextFest, VAL_STALE_DAYS } from './core.js';
+import { D, TODAY, addD, yrs, daysTo, annivIn, annivNo, ageOn, nextFest, VAL_STALE_DAYS } from './core.js';
 
 /* ---- one unit's position ---- */
 export function unitCalc(u) {
   const v = Math.max(u.val.circle, u.val.resale);
   const cv = v * u.saleable;
   const gain = cv - u.consideration;
-  const held = yrs(u.bookDate, u.exited ? u.exitDate : TODAY);
+  /* An exited unit ages to its exit date. A record that says exited but
+     carries no exit date is bad data, not a reason to produce NaN — it
+     falls back to today and shows up in the exceptions queue. */
+  const held = yrs(u.bookDate, u.exited && u.exitDate ? u.exitDate : TODAY);
   return {
     ...u,
     valueRate: v, currentValue: cv, gain,
@@ -83,11 +86,12 @@ export function confidence(c) {
     ['Address updated since booking', !c.corrAddr.includes('not updated')],
     ['Owner status confirmed active', c.status === 'ACTIVE'],
     ['Paid-to-date within consideration', c.units.every((u) => u.paid <= u.consideration)],
-    ['Registry on record for every possessed unit', c.units.every((u) => !u.possDate || !!u.regDate)],
+    ['Date of registry on record for every unit', c.units.every((u) => u.exited || !!u.regDate)],
     ['Valuation note dated within 90 days', c.units.every((u) => u.exited || daysTo(u.val.notedOn) >= -VAL_STALE_DAYS)],
     ['DPDP consent recorded', !!c.consent.date],
-    ['Date of birth captured', c.captured.dob],
-    ['Anniversary captured', c.captured.anniv || !c.coApplicant],
+    ['Date of birth captured', !!c.dob],
+    ['Wedding anniversary captured', !!c.anniversary || !c.coApplicant],
+    ['Children’s birthdays captured', !(c.children || []).some((k) => !k.dob)],
   ];
   const pass = checks.filter((x) => x[1]).length;
   return { checks, pass, total: checks.length, pct: Math.round((pass / checks.length) * 100) };
@@ -112,8 +116,11 @@ export function score(c, W = DEFAULT_W) {
 
   const held = Math.max(...r.units.map((u) => u.heldYrs));
   const cands = [
-    c.captured.dob ? annivIn(c.dob) : null,
-    c.captured.anniv ? annivIn(c.spouseDob) : null,
+    c.dob ? annivIn(c.dob) : null,
+    c.anniversary ? annivIn(c.anniversary) : null,
+    c.spouseDob ? annivIn(c.spouseDob) : null,
+    ...(c.children || []).map((k) => (k.dob ? annivIn(k.dob) : null)),
+    ...r.units.map((u) => (u.regDate ? annivIn(u.regDate) : null)),
     ...r.units.map((u) => annivIn(u.bookDate)),
   ].filter((x) => x != null);
   const trig = cands.length ? Math.min(...cands) : 999;
@@ -184,21 +191,70 @@ export function enrich(base, W) {
       _project: c.units[0].project, _unit: c.units[0].unit, _book: c.units[0].bookDate,
       _held: r.units.length ? Math.max(...r.units.map((u) => u.heldYrs)) : 0,
       _paidPct: r.consideration ? (r.paid / r.consideration) * 100 : 0,
+      /* registry is mandatory, so these should always resolve. When
+         they do not, the record is legacy and shows up in the
+         exceptions queue rather than being quietly tolerated. */
+      _reg: regDate(c),
+      _noRegistry: c.units.some((u) => !u.exited && !u.regDate),
+      _houseAnnivIn: regDate(c) ? annivIn(regDate(c)) : null,
+      _houseAnnivNo: regDate(c) ? annivNo(regDate(c)) : null,
     };
   });
 }
 
-/* ---- dated reasons to make contact, gate applied ---- */
-export function triggerList(base) {
+/* The earliest registry across the units an owner still holds — the
+   date the family first legally owned a home here. */
+function regDate(c) {
+  const ds = c.units.filter((u) => !u.exited && u.regDate).map((u) => +D(u.regDate));
+  return ds.length ? new Date(Math.min(...ds)) : null;
+}
+
+/* ---- dated reasons to make contact, gate applied -------------------
+   Four kinds, and they are not interchangeable. `home` is the House
+   anniversary — the date the registry was executed and the family
+   legally owned the place. It is the strongest relationship occasion
+   the business has, which is why the registry date is mandatory: no
+   registry date, no house anniversary, and the warmest call of the
+   year never gets made. */
+export const TRIGGER_KINDS = {
+  home: 'House anniversary',
+  personal: 'Personal occasion',
+  portfolio: 'Portfolio milestone',
+  money: 'Financial window',
+};
+
+export function triggerList(base, horizon = 90) {
   const out = [];
   base.forEach((c) => {
     if (c._blocked) return;
-    const add = (d, label, kind) => { if (d >= 0 && d <= 90) out.push({ c, days: d, label, kind }); };
-    if (c.captured.dob) add(annivIn(c.dob), 'Birthday', 'personal');
-    if (c.captured.anniv && c.spouseDob) add(annivIn(c.spouseDob), 'Wedding anniversary', 'personal');
+    const add = (d, label, kind, who) => {
+      if (d != null && d >= 0 && d <= horizon) out.push({ c, days: d, label, kind, who: who || c.name });
+    };
+
+    /* personal occasions — only fired when the date is actually on
+       record, never guessed */
+    if (c.dob) add(annivIn(c.dob), 'Birthday' + (ageOn(c.dob) ? ' — turns ' + (ageOn(c.dob) + 1) : ''), 'personal');
+    if (c.anniversary) {
+      add(annivIn(c.anniversary), 'Wedding anniversary — ' + ord(annivNo(c.anniversary)), 'personal');
+    }
+    if (c.spouseDob && c.coApplicant) {
+      add(annivIn(c.spouseDob), 'Birthday — ' + c.coApplicant + ' (spouse)', 'personal', c.coApplicant);
+    }
+    (c.children || []).forEach((k) => {
+      if (!k.dob) return;
+      const turning = ageOn(k.dob) != null ? ageOn(k.dob) + 1 : null;
+      add(annivIn(k.dob), 'Birthday — ' + (k.n || 'child') + (turning ? ', turns ' + turning : ''), 'personal', k.n);
+    });
+
     c.units.filter((u) => !u.exited).forEach((u) => {
-      add(annivIn(u.bookDate), 'Booking anniversary — year ' + Math.max(1, TODAY.getFullYear() - D(u.bookDate).getFullYear()), 'portfolio');
-      if (u.regDate) add(annivIn(u.regDate), 'Registry anniversary', 'portfolio');
+      /* the headline occasion */
+      if (u.regDate) {
+        add(annivIn(u.regDate),
+          'House anniversary — ' + ord(annivNo(u.regDate)) + ' year in ' + u.unit,
+          'home');
+      }
+      if (u.possDate) add(annivIn(u.possDate), 'Possession anniversary — ' + u.unit, 'portfolio');
+      add(annivIn(u.bookDate), 'Booking anniversary — year ' + annivNo(u.bookDate), 'portfolio');
       if (!u.loan.closed && u.loan.closure) add(daysTo(u.loan.closure), 'Home loan closes — EMI capacity frees up', 'money');
       add(daysTo(new Date(D(u.bookDate).getFullYear() + 2, D(u.bookDate).getMonth(), D(u.bookDate).getDate())),
         'Completes 24 months — LTCG / 54F window opens', 'money');
@@ -206,6 +262,12 @@ export function triggerList(base) {
   });
   return out.sort((a, b) => a.days - b.days || b.c._total - a.c._total);
 }
+
+const ord = (n) => {
+  if (n == null) return '';
+  const s = ['th', 'st', 'nd', 'rd'], v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+};
 
 /* ---- per-owner document vault ---- */
 export function docsFor(c) {

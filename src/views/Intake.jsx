@@ -1,144 +1,184 @@
 import { useState } from 'react';
+import {
+  AlertTriangle, ShieldCheck, FileWarning, CalendarX2, Cake, UserPlus,
+  Wrench, Trash2, Upload, ListChecks,
+} from 'lucide-react';
 import { useApp } from '../context/AppContext.jsx';
-import { Card, Chip, Banner, confColor } from '../components/Ui.jsx';
-import { PROJECTS } from '../lib/core.js';
-import { CHECKS, FILES, FORM_FIELDS, SAMPLE_DRAFT, exceptions, validateDraft } from '../lib/intake.js';
+import {
+  Card, Badge, Banner, Empty, Table, THead, TBody, Tr, Th, Td, TableWrap, confTone,
+} from '../components/Ui.jsx';
+import StatsCards from '../components/StatsCards.jsx';
+import { Toolbar, Select, Button, DangerButton } from '../components/Form.jsx';
+import CustomerEditor from './CustomerEditor.jsx';
+import { CHECKS, exceptions, fixOwner } from '../lib/intake.js';
+import { can } from '../lib/auth.js';
+import { fmtD } from '../lib/core.js';
 
-const EMPTY = Object.fromEntries(FORM_FIELDS.map(([k]) => [k, '']));
-
-const fixOwner = (fails) =>
-  fails.some((f) => ['RATE_AREA', 'PAID_LE_CONSID'].includes(f[0])) ? 'Finance'
-  : fails.some((f) => f[0] === 'VAL_CURRENT') ? 'Finance — valuation'
-  : fails.some((f) => f[0] === 'REG_ON_POSSESSION') ? 'Legal'
-  : 'CRM';
-
+/* The exceptions queue: everything already in the base that does not
+   stand up. A record here is not hidden — it is flagged, with the
+   failing check and the team that owns the fix named against it. */
 export default function Intake() {
-  const { base, addCustomer, openCustomer } = useApp();
-  const [draft, setDraft] = useState(EMPTY);
-  const [errors, setErrors] = useState({});
+  const { base, openCustomer, deleteCustomer, user, editId, setEditId, setView } = useApp();
+  const [filter, setFilter] = useState('');
 
+  const mayEdit = can(user, 'editCustomers');
   const ex = exceptions(base);
   const byCode = {};
   ex.forEach((x) => x.fails.forEach(([code]) => { byCode[code] = (byCode[code] || 0) + 1; }));
 
-  const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.value }));
-
-  const submit = () => {
-    const errs = validateDraft(draft, base);
-    setErrors(errs);
-    if (Object.keys(errs).length) return;
-    const c = addCustomer(draft);
-    setDraft(EMPTY);
-    setErrors({});
-    openCustomer(c.id);
-  };
+  const shown = filter ? ex.filter((x) => x.fails.some(([c]) => c === filter)) : ex;
+  const clean = base.length - ex.length;
 
   return (
     <>
-      <Banner kind="info">
-        <b>This is the write path.</b> Three files in, validated on import, with everything that fails held
-        here rather than quietly loaded. A record in this queue cannot be scored, cannot be sent a
-        statement and cannot appear in an outreach list. That is deliberate — the queue is the thing
-        standing between a reconciliation error and a customer's hands.
+      <Banner kind="info" icon={ListChecks} className="mb-5">
+        <b>Everything here is already in the base but does not stand up.</b> A record in this queue is not
+        hidden — it is flagged, with the failing check and the team that owns the fix named against it.
+        That is the difference between a list of problems and a work queue.
       </Banner>
 
-      <div className="grid g3 mb14">
-        {FILES.map(([n, d, cols]) => (
-          <Card key={n} title={n} hint={<span className="num">{cols.length} columns</span>}>
-            <div className="note" style={{ marginBottom: 9 }}>{d}</div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-              {cols.map((x) => <code key={x}>{x}</code>)}
-            </div>
-          </Card>
-        ))}
-      </div>
+      <StatsCards
+        cards={[
+          { key: null, label: 'Owners on record', value: base.length, sub: `${base.reduce((s, c) => s + c.units.length, 0)} units`, icon: ShieldCheck },
+          { key: null, label: 'Clean', value: clean, tone: 'g', sub: base.length ? `${Math.round((clean / base.length) * 100)}% of the base` : '—', icon: ShieldCheck },
+          { key: '', label: 'Held', value: ex.length, tone: ex.length ? 'o' : 'g', sub: 'failing at least one check', icon: FileWarning },
+          { key: 'REGISTRY_DATE', label: 'Missing registry', value: byCode.REGISTRY_DATE || 0, tone: byCode.REGISTRY_DATE ? 'r' : 'g', sub: 'House anniversary cannot fire', icon: CalendarX2 },
+          { key: 'DOB', label: 'Missing date of birth', value: byCode.DOB || 0, tone: byCode.DOB ? 'o' : 'g', sub: 'birthday trigger cannot fire', icon: Cake },
+        ]}
+        activeFilter={filter}
+        onCardClick={(k) => setFilter(k ?? '')}
+      />
 
-      <div className="grid g2 mb14" style={{ gridTemplateColumns: '1fr 1.3fr' }}>
-        <Card title="Add an owner" hint="validated live">
-          {FORM_FIELDS.map(([k, l, t]) => (
-            <div className={`fld${errors[k] ? ' bad' : ''}`} key={k}>
-              <label htmlFor={`fld-${k}`}>{l}</label>
-              {t === 'select' ? (
-                <select id={`fld-${k}`} value={draft[k] ?? ''} onChange={set(k)}>
-                  <option value="">Choose</option>
-                  {PROJECTS.map((p) => <option key={p.code} value={p.name}>{p.name}</option>)}
-                </select>
-              ) : (
-                <input id={`fld-${k}`} type={t} value={draft[k] ?? ''} onChange={set(k)} />
-              )}
-              {errors[k] && <div className="err">{errors[k]}</div>}
-            </div>
-          ))}
-          <button className="btn orange full" onClick={submit}>Validate and add</button>
-          <button className="btn ghost full" onClick={() => { setDraft(SAMPLE_DRAFT()); setErrors({}); }}>
-            Fill with a sample row
-          </button>
-          <div className="note">
-            Adding here writes to the in-memory base. The record appears in the owner base immediately,
-            scored and gated like any other.
-          </div>
-        </Card>
+      <Toolbar>
+        <div className="w-full sm:w-72">
+          <Select
+            value={filter}
+            onChange={setFilter}
+            allowEmpty
+            emptyLabel="All failing checks"
+            placeholder="All failing checks"
+            options={CHECKS.filter(([c]) => byCode[c]).map(([c, l]) => [c, `${l} — ${byCode[c]}`])}
+          />
+        </div>
+        <span className="flex-1" />
+        <span className="text-xs text-gray-500 dark:text-gray-400 tabular">{shown.length} held</span>
+        {mayEdit && <Button variant="primary" icon={UserPlus} onClick={() => setEditId('new')}>Add an owner</Button>}
+      </Toolbar>
 
-        <Card title="Import validation rules" hint="reject, do not guess">
-          <table>
-            <tbody>
+      <Card title="Validation rules" hint="applied to every record, every render" icon={ListChecks} className="mb-5" pad={false}>
+        <TableWrap>
+          <Table>
+            <TBody>
               {CHECKS.map(([code, l]) => (
-                <tr key={code}>
-                  <td><code>{code}</code></td>
-                  <td>{l}</td>
-                  <td className="r num">
-                    {byCode[code] ? <Chip cls="r">{byCode[code]} failing</Chip> : <Chip cls="g">all clear</Chip>}
-                  </td>
-                </tr>
+                <Tr key={code}>
+                  <Td className="w-48">
+                    <code className="text-[11px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">{code}</code>
+                  </Td>
+                  <Td>{l}</Td>
+                  <Td right>
+                    {byCode[code]
+                      ? <Button size="sm" variant="dangerGhost" onClick={() => setFilter(code)}>{byCode[code]} failing</Button>
+                      : <Badge tone="success">all clear</Badge>}
+                  </Td>
+                </Tr>
               ))}
-              <tr>
-                <td><code>DEDUPE_PAN</code></td>
-                <td>Deduplicate on PAN first, mobile second, never on name</td>
-                <td className="r"><Chip cls="g">enforced</Chip></td>
-              </tr>
-              <tr>
-                <td><code>ONE_CUSTOMER_ID</code></td>
-                <td>One customer ID across all three entities — merge candidates surfaced for a human,
-                  never merged silently</td>
-                <td className="r"><Chip cls="g">enforced</Chip></td>
-              </tr>
-            </tbody>
-          </table>
-          <div className="note" style={{ marginTop: 11 }}>
-            Reject rather than guess. A row that does not reconcile is held, not adjusted — the variance
-            between <code>rate × area</code> and consideration is either an unrecorded discount or an
-            error, and you want to know which before it reaches a customer.
-          </div>
-        </Card>
-      </div>
-
-      <Card
-        title="Exceptions queue"
-        hint={`${ex.length} records held · ${base.length - ex.length} clean`}
-        pad={false}
-      >
-        <div className="tw">
-          <table>
-            <thead>
-              <tr>
-                <th>Owner</th><th>Unit</th><th className="r">Confidence</th>
-                <th>Failing checks</th><th>Owner of the fix</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ex.slice(0, 30).map(({ c, fails }) => (
-                <tr key={c.id} className="clk" onClick={() => openCustomer(c.id)}>
-                  <td><div className="nmb">{c.name}</div><div className="sub2">{c.id}</div></td>
-                  <td>{c._unit}<div className="sub2">{c._project}</div></td>
-                  <td className="r num" style={{ color: confColor(c._conf) }}>{c._conf}%</td>
-                  <td>{fails.map(([code]) => <code key={code} style={{ marginRight: 4 }}>{code}</code>)}</td>
-                  <td className="sub2">{fixOwner(fails)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            </TBody>
+          </Table>
+        </TableWrap>
+        <div className="px-4 sm:px-5 py-3.5 border-t border-gray-200 dark:border-gray-700">
+          <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed">
+            <b>Date of registry</b> is checked first because everything downstream depends on it: the House
+            anniversary, the ownership timeline on the statement, and the legal basis for calling somebody an
+            owner at all.
+          </p>
         </div>
       </Card>
+
+      <Card title="Exceptions queue" hint={`${ex.length} held · ${clean} clean`} icon={AlertTriangle} pad={false}>
+        {!base.length ? (
+          <Empty
+            title="No owners yet"
+            icon={Upload}
+            action={
+              <>
+                <Button variant="primary" icon={Upload} onClick={() => setView('dataio')}>Import from Excel</Button>
+                {mayEdit && <Button variant="ghost" icon={UserPlus} onClick={() => setEditId('new')}>Add the first owner</Button>}
+              </>
+            }
+          >
+            Import your existing customer file from <b>Import &amp; templates</b>, or add owners one at a time here.
+          </Empty>
+        ) : !shown.length ? (
+          <Empty title="Nothing held" icon={ShieldCheck}>
+            Every record passes every check. That is rarer than it sounds — keep it that way.
+          </Empty>
+        ) : (
+          <TableWrap>
+            <Table>
+              <THead>
+                <tr>
+                  <Th>Owner</Th><Th>Unit</Th><Th>Registry</Th><Th right>Confidence</Th>
+                  <Th>Failing checks</Th><Th>Owner of the fix</Th><Th right>Actions</Th>
+                </tr>
+              </THead>
+              <TBody>
+                {shown.slice(0, 60).map(({ c, fails }) => (
+                  <Tr key={c.id} onClick={() => openCustomer(c.id)}>
+                    <Td>
+                      <div className="font-bold text-gray-900 dark:text-white">{c.name}</div>
+                      <div className="text-[11px] text-gray-400 dark:text-gray-500">{c.id} · {c.mobile}</div>
+                    </Td>
+                    <Td>
+                      {c._unit}
+                      <div className="text-[11px] text-gray-400 dark:text-gray-500">{c._project}</div>
+                    </Td>
+                    <Td>{c._noRegistry ? <Badge tone="blocked">missing</Badge> : <span className="tabular">{fmtD(c._reg)}</span>}</Td>
+                    <Td right><span className={`tabular font-bold ${confTone(c._conf)}`}>{c._conf}%</span></Td>
+                    <Td>
+                      <div className="flex flex-wrap gap-1">
+                        {fails.map(([code]) => (
+                          <code key={code} className="text-[10px] px-1.5 py-0.5 rounded bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400">
+                            {code}
+                          </code>
+                        ))}
+                      </div>
+                    </Td>
+                    <Td>
+                      <span className="inline-flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
+                        <Wrench className="w-3 h-3" />{fixOwner(fails)}
+                      </span>
+                    </Td>
+                    <Td right onClick={(e) => e.stopPropagation()}>
+                      {mayEdit && (
+                        <div className="flex gap-1.5 justify-end">
+                          <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setEditId(c.id); }}>Fix</Button>
+                          <DangerButton
+                            icon={Trash2}
+                            title={`Delete ${c.name}?`}
+                            text="Their complaints and mandates go with them. This cannot be undone."
+                            onConfirm={() => deleteCustomer(c.id)}
+                          >
+                            Delete
+                          </DangerButton>
+                        </div>
+                      )}
+                    </Td>
+                  </Tr>
+                ))}
+                {shown.length > 60 && (
+                  <Tr>
+                    <Td colSpan={7} className="text-center text-gray-400 dark:text-gray-500 py-4">
+                      …and {shown.length - 60} more. Filter by a failing check to work through them.
+                    </Td>
+                  </Tr>
+                )}
+              </TBody>
+            </Table>
+          </TableWrap>
+        )}
+      </Card>
+
+      {editId && <CustomerEditor id={editId} onClose={() => setEditId(null)} />}
     </>
   );
 }

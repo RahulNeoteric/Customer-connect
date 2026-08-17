@@ -1,0 +1,90 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* =====================================================================
+   Theme colour. Nexora resolves this per company at runtime; Customer
+   Connect has no tenant record, so it is fixed to the Neoteric orange —
+   which is the same orange-500 Nexora defaults to. It stays behind
+   these three variables so wiring it to a company record later is a
+   one-line change in ThemeContext.
+   ===================================================================== */
+:root {
+  --theme-primary: #f97316;
+  --theme-primary-light: #fb923c;
+  --theme-primary-dark: #ea580c;
+}
+
+html {
+  font-family: "Inter", system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-white antialiased;
+  }
+  /* number inputs never show the native spinner */
+  input[type=number]::-webkit-outer-spin-button,
+  input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; }
+  /* thin grey scrollbar everywhere, even without an explicit class */
+  * { scrollbar-width: thin; }
+  *::-webkit-scrollbar { width: 6px; height: 6px; }
+  *::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, .5); border-radius: 3px; }
+  .dark *::-webkit-scrollbar-thumb { background: rgba(75, 85, 99, .6); }
+}
+
+@layer utilities {
+  /* ---- dynamic theme colour utilities ---- */
+  .theme-bg { background-color: var(--theme-primary); }
+  .theme-bg-hover:hover { background-color: var(--theme-primary-dark); }
+  .theme-bg-dark { background-color: var(--theme-primary-dark); }
+  .theme-text { color: var(--theme-primary); }
+  .theme-text-light { color: var(--theme-primary-light); }
+  .theme-border { border-color: var(--theme-primary); }
+  .theme-ring { box-shadow: 0 0 0 2px var(--theme-primary); }
+  .theme-nav-hover:hover { color: var(--theme-primary); }
+  .theme-gradient { background: linear-gradient(135deg, var(--theme-primary), var(--theme-primary-light)); }
+
+  /* ---- scrollbars ---- */
+  .custom-scrollbar::-webkit-scrollbar { width: 8px; height: 8px; }
+  .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+  .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, .4); border-radius: 4px; }
+  .custom-scrollbar:hover::-webkit-scrollbar-thumb { background: rgba(249, 115, 22, .6); }
+  .dark .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(75, 85, 99, .6); }
+
+  .custom-horizontal-scrollbar::-webkit-scrollbar { height: 6px; }
+  .custom-horizontal-scrollbar::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, .45); border-radius: 3px; }
+  .dark .custom-horizontal-scrollbar::-webkit-scrollbar-thumb { background: rgba(75, 85, 99, .6); }
+
+  .no-scrollbar::-webkit-scrollbar, .scrollbar-hide::-webkit-scrollbar { display: none; }
+  .no-scrollbar, .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+  .tabular { font-variant-numeric: tabular-nums; }
+}
+
+/* drawer entrance — referenced inline as style={{ animation: 'slideInRight .3s ease-out' }} */
+@keyframes slideInRight {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+/* sweetalert2 must sit above the drawers (z-[10000]) */
+.swal2-container { z-index: 99999 !important; }
+.swal2-popup { font-family: "Inter", system-ui, sans-serif; border-radius: .75rem; }
+.dark .swal2-popup { background: #1f2937; color: #f9fafb; }
+.dark .swal2-title, .dark .swal2-html-container { color: #f9fafb; }
+.dark .swal2-input, .dark .swal2-textarea {
+  background: #111827; color: #f9fafb; border-color: #4b5563;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}
+
+/* the portfolio statement is designed to be printed to PDF */
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff !important; }
+  .print-plain { box-shadow: none !important; border: 0 !important; }
+}
