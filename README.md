@@ -102,13 +102,16 @@ separately, so nothing can drift out of sync.
 
 ### Sample data
 
-`generateBase()` runs once at module load from a fixed seed (`20260810`), so the base is
-identical on every reload and matches the original prototype record for record. The system
-clock is pinned to **10 Aug 2026** via `TODAY` in `core.js`.
+The app now **starts blank** — `RAW_BASE` in
+[src/lib/generator.js](src/lib/generator.js) is an empty array, so there are no owners on
+the book until you add them (through **Intake & exceptions**) or wire in your own data.
+The system clock is still pinned to **10 Aug 2026** via `TODAY` in `core.js`.
 
-To connect real data, replace `RAW_BASE` in [src/lib/generator.js](src/lib/generator.js)
-with a fetch. Nothing else needs to change — every other module reads the shape, not the
-source.
+`generateBase()` is left intact. To repopulate the original 240-owner sample base, set
+`RAW_BASE = generateBase(240)`; it runs once at module load from a fixed seed (`20260810`),
+so the base is identical on every reload and matches the original prototype record for
+record. To connect real data, replace `RAW_BASE` with a fetch instead. Nothing else needs
+to change — every other module reads the shape, not the source.
 
 > One oddity is preserved deliberately: `email: rnd() < 0.7 ? null : null` in the
 > generator always yields `null` but consumes a random draw. Remove it and every
